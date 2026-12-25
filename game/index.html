@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BotArena — replayable duels for autonomous bots</title>
+<style>
+  :root {
+    --bg: #0d1220; --panel: #161e33; --panel2: #1c2745; --ink: #eef2ff;
+    --muted: #9fb0d8; --accent: #ffb340; --accent2: #4dd8ff;
+    --good: #52e6a8; --bad: #ff7a90; --line: #2b3a63;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap;
+    padding: 18px 28px 10px;
+  }
+  h1 { font-size: 34px; margin: 0; letter-spacing: .5px; }
+  h1 .arena { color: var(--accent); }
+  .tagline { color: var(--muted); font-size: 15px; }
+  nav { display: flex; gap: 8px; padding: 6px 28px 0; flex-wrap: wrap; }
+  nav button {
+    background: var(--panel); color: var(--muted); border: 1px solid var(--line);
+    border-radius: 10px 10px 0 0; padding: 10px 18px; font-size: 16px;
+    cursor: pointer; border-bottom: none;
+  }
+  nav button.active { background: var(--panel2); color: var(--ink); font-weight: 700; }
+  main { padding: 0 28px 28px; }
+  section.screen {
+    display: none; background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 0 14px 14px 14px; padding: 22px 24px;
+  }
+  section.screen.active { display: block; }
+  .controls { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; margin-bottom: 16px; }
+  label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+  select, input[type="text"] {
+    background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 8px; padding: 9px 11px; font-size: 16px;
+  }
+  button.action {
+    background: var(--accent); color: #22160a; border: none; border-radius: 8px;
+    padding: 10px 18px; font-size: 16px; font-weight: 700; cursor: pointer;
+  }
+  button.ghost {
+    background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 16px; font-size: 15px; cursor: pointer;
+  }
+  .seedhash {
+    display: flex; gap: 34px; flex-wrap: wrap; align-items: baseline;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 20px; margin-bottom: 16px;
+  }
+  .seedhash .label { color: var(--muted); font-size: 14px; text-transform: uppercase; letter-spacing: 1.5px; }
+  .seedhash .value { font: 700 48px/1.1 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  .seedhash .value.hash { color: var(--accent2); }
+  .versus { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: stretch; }
+  .botcard {
+    background: var(--panel); border: 2px solid var(--line); border-radius: 14px;
+    padding: 16px 18px; transition: border-color .2s;
+  }
+  .botcard.won { border-color: var(--good); }
+  .botcard .name { font-size: 26px; font-weight: 800; }
+  .botcard .seat { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 1.5px; }
+  .botcard .bid { font: 700 54px/1.15 ui-monospace, Consolas, monospace; }
+  .botcard .bid.pass { color: var(--bad); font-size: 34px; }
+  .botcard .stats { color: var(--muted); font-size: 15px; }
+  .botcard .stats b { color: var(--ink); font-size: 19px; }
+  .mid { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; text-align: center; }
+  .mid .order { font-size: 21px; font-weight: 700; }
+  .mid .why { color: var(--accent); font-size: 16px; max-width: 260px; }
+  .transport { display: flex; gap: 10px; align-items: center; margin: 16px 0; flex-wrap: wrap; }
+  .transport .pos { color: var(--muted); font-size: 15px; }
+  input[type="range"] { flex: 1; min-width: 180px; accent-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  td:first-child, th:first-child { text-align: left; }
+  tr.current td { background: rgba(255, 179, 64, .14); font-weight: 700; }
+  tr.wonA td.winner { color: var(--good); }
+  .logwrap { max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .bigtable td, .bigtable th { font-size: 18px; padding: 11px 12px; }
+  .diff-pos { color: var(--good); font-weight: 800; }
+  .diff-neg { color: var(--bad); font-weight: 800; }
+  pre, textarea {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; font: 14px/1.5 ui-monospace, Consolas, monospace;
+    color: var(--ink); overflow-x: auto; width: 100%;
+  }
+  textarea { min-height: 150px; resize: vertical; }
+  h2 { margin: 4px 0 12px; font-size: 24px; }
+  h3 { margin: 20px 0 8px; font-size: 18px; color: var(--accent2); }
+  p.note { color: var(--muted); max-width: 900px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  @media (max-width: 900px) { .cols, .versus { grid-template-columns: 1fr; } }
+  .verdict { font-size: 20px; font-weight: 800; margin: 10px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bot<span class="arena">Arena</span></h1>
+  <div class="tagline">Sealed-bid delivery duels for autonomous bots — watch, replay, compare. Seat A wins equal bids.</div>
+</header>
+<nav id="tabs">
+  <button data-screen="arena" class="active">Arena · live duel</button>
+  <button data-screen="replay">Replay</button>
+  <button data-screen="leaderboard">Leaderboard</button>
+  <button data-screen="compare">Version comparison</button>
+  <button data-screen="developer">Developer</button>
+</nav>
+<main>
+  <section class="screen active" id="screen-arena"></section>
+  <section class="screen" id="screen-replay"></section>
+  <section class="screen" id="screen-leaderboard"></section>
+  <section class="screen" id="screen-compare"></section>
+  <section class="screen" id="screen-developer"></section>
+</main>
+<script type="module" src="./src/app.js"></script>
+</body>
+</html>
