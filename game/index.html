@@ -97,13 +97,49 @@
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
   @media (max-width: 900px) { .cols, .versus { grid-template-columns: 1fr; } }
   .verdict { font-size: 20px; font-weight: 800; margin: 10px 0; }
+
+  body{background:radial-gradient(1000px 500px at 20% -10%,#24356e 0,transparent 60%),radial-gradient(900px 500px at 90% -10%,#4a2358 0,transparent 55%),var(--bg)}
+  .hero{justify-content:space-between;align-items:center}
+  h1{font-size:46px;text-shadow:0 0 24px rgba(255,179,64,.35)}
+  .hero-stats{display:flex;gap:12px}
+  .hero-stats div{background:rgba(22,30,51,.8);border:1px solid var(--line);border-radius:12px;padding:8px 16px;text-align:center}
+  .hero-stats b{display:block;font-size:24px;color:var(--accent)}
+  .hero-stats span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+  .roster{display:flex;gap:10px;padding:4px 28px 12px;flex-wrap:wrap}
+  .roster .chip{display:flex;align-items:center;gap:8px;background:rgba(22,30,51,.85);border:1px solid var(--line);border-radius:999px;padding:6px 14px 6px 8px;font-size:14px}
+  .avatar{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:19px;border:2px solid}
+  .botcard{position:relative;overflow:hidden}
+  .botcard.won{box-shadow:0 0 0 2px var(--good),0 10px 30px rgba(82,230,168,.18);transform:translateY(-2px)}
+  .botcard .head{display:flex;align-items:center;gap:12px}
+  .botcard .avatar{width:52px;height:52px;font-size:28px}
+  .botcard .style{color:var(--muted);font-size:13px}
+  .bar{height:10px;background:#0d1220;border-radius:99px;overflow:hidden;margin:6px 0 2px}
+  .bar i{display:block;height:100%;border-radius:99px;transition:width .35s}
+  .barlabel{font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
+  .crown{position:absolute;top:10px;right:14px;font-size:26px}
+  .analysis{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent2);border-radius:12px;padding:14px 18px;margin:14px 0}
+  .analysis h3{margin:0 0 6px}
+  .analysis p{margin:4px 0;color:var(--muted)}
+  .bracket{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .match{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  .match .win{color:var(--good);font-weight:800}
+  .champ{font-size:26px;font-weight:900;color:var(--accent);text-align:center;padding:14px}
+  .momentum{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-top:14px}
+  @media(max-width:900px){.bracket{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<header>
-  <h1>Bot<span class="arena">Arena</span></h1>
-  <div class="tagline">Sealed-bid delivery duels for autonomous bots — watch, replay, compare. Seat A wins equal bids.</div>
+<header class="hero">
+  <div>
+    <h1>⚔️ Bot<span class="arena">Arena</span></h1>
+    <div class="tagline">Sealed-bid delivery duels for autonomous bots — 8 personalities, one champion. Watch, replay, compare. Seat A wins equal bids.</div>
+  </div>
+  <div class="hero-stats">
+    <div><b>8</b><span>bots</span></div><div><b>60</b><span>orders / duel</span></div>
+    <div><b>100%</b><span>deterministic</span></div><div><b>0</b><span>network calls</span></div>
+  </div>
 </header>
+<div id="roster" class="roster"></div>
 <nav id="tabs">
   <button data-screen="arena" class="active">Arena · live duel</button>
   <button data-screen="replay">Replay</button>

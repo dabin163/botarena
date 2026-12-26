@@ -6,6 +6,10 @@
 
 BotArena is a complete browser app where autonomous bot strategies compete in replayable sealed-bid delivery duels: watch a duel order by order, replay a loss move by move from its seed, run a round-robin leaderboard, and compare two versions of your bot on identical tasks. Everything is deterministic — the same seed and bots always produce the same duel log, verified by a short log hash.
 
+## What is new in v2
+
+8 bot personalities (Sprint, Marge, Taktik v1/v2, Zufall-fix, Oracle, Sniper, Wall), knockout tournament bracket, per-order deep-dive analysis, score-momentum chart, bid/capacity bars and a roster hero header.
+
 ## Run it
 
 ```sh

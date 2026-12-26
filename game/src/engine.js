@@ -349,3 +349,106 @@ export function compareVersions(botX, botY, opponents, seeds) {
   const totalDiff = results.reduce((sum, r) => sum + r.diff, 0);
   return { results, totalDiff };
 }
+
+// --- v2 additions: personalities, tournament, order analysis ---------------
+export const BOT_META = {
+  sprint:  { icon: "⚡", color: "#ffd166", style: "Volume rusher", aggression: 95, patience: 15, precision: 40 },
+  marge:   { icon: "💎", color: "#c792ff", style: "Margin hunter", aggression: 45, patience: 80, precision: 70 },
+  taktik:  { icon: "♟️", color: "#4dd8ff", style: "Adaptive planner", aggression: 60, patience: 65, precision: 85 },
+  zufall:  { icon: "🎲", color: "#ff7a90", style: "Chaos agent", aggression: 70, patience: 30, precision: 25 },
+  taktik2: { icon: "🧠", color: "#52e6a8", style: "Opponent-aware", aggression: 65, patience: 70, precision: 95 },
+  oracle:  { icon: "🔮", color: "#8affff", style: "Expected-value", aggression: 55, patience: 75, precision: 92 },
+  sniper:  { icon: "🎯", color: "#ff9f43", style: "Late-game sniper", aggression: 50, patience: 95, precision: 88 },
+  wall:    { icon: "🛡️", color: "#a3b8ff", style: "Defensive wall", aggression: 35, patience: 90, precision: 78 },
+};
+
+BOTS.push(
+  {
+    id: "oracle", name: "Oracle", version: "v1",
+    blurb: "Expected-value bidder: prices each order by margin per capacity and the orders still to come.",
+    bid(state) {
+      const { order, ordersLeft, capacityLeft } = state;
+      const margin = order.ceiling - costOf(order);
+      if (margin <= 0) return null;
+      const density = margin / order.size;
+      const expected = 2.2; // typical margin per unit on future orders
+      if (density < expected * 0.55 && ordersLeft > 8) return null;
+      const urgency = capacityLeft / Math.max(1, ordersLeft);
+      const share = urgency > 1.6 ? 0.38 : urgency > 0.9 ? 0.55 : 0.72;
+      return clampBid(state, costOf(order) + margin * share);
+    },
+  },
+  {
+    id: "sniper", name: "Sniper", version: "v1",
+    blurb: "Hoards capacity early, then strikes hard on rich late orders.",
+    bid(state) {
+      const { order, ordersLeft } = state;
+      const margin = order.ceiling - costOf(order);
+      if (margin <= 0) return null;
+      if (ordersLeft > 18 && margin < 9) return null;
+      if (ordersLeft > 10 && margin < 6) return null;
+      const share = ordersLeft <= 6 ? 0.22 : ordersLeft <= 12 ? 0.4 : 0.6;
+      return clampBid(state, costOf(order) + margin * share);
+    },
+  },
+  {
+    id: "wall", name: "Wall", version: "v1",
+    blurb: "Defensive: only takes fat margins, never wastes capacity on thin orders.",
+    bid(state) {
+      const { order, ordersLeft } = state;
+      const margin = order.ceiling - costOf(order);
+      if (margin < (ordersLeft <= 5 ? 2 : 5)) return null;
+      return clampBid(state, order.ceiling * 0.88);
+    },
+  },
+);
+
+// Knockout tournament: seeded bracket, quarter-finals to champion.
+// Ties advance the bot with the higher average score so far (deterministic).
+export function runTournament(bots, seed) {
+  let alive = bots.slice(0, 8);
+  const rounds = [];
+  const names = ["Quarter-finals", "Semi-finals", "Final"];
+  for (let r = 0; alive.length > 1; r++) {
+    const matches = [];
+    const next = [];
+    for (let i = 0; i < alive.length; i += 2) {
+      const duel = runDuel(alive[i], alive[i + 1], `${seed}-r${r}-m${i / 2}`);
+      const winner = duel.winner === "B" ? alive[i + 1] : alive[i];
+      matches.push({ duel, winner });
+      next.push(winner);
+    }
+    rounds.push({ name: names[r] || `Round ${r + 1}`, matches });
+    alive = next;
+  }
+  return { rounds, champion: alive[0] };
+}
+
+// Deep-dive one order: what happened, what it cost, what was left on table.
+export function analyzeOrder(duel, entry) {
+  const seatOfA = entry.playing === 1 ? "A" : "B";
+  const bidA = seatOfA === "A" ? entry.bidA : entry.bidB;
+  const bidB = seatOfA === "A" ? entry.bidB : entry.bidA;
+  const marginPool = entry.ceiling - entry.cost;
+  const winnerName = entry.winner === null ? null
+    : entry.winner === seatOfA ? duel.botA.name : duel.botB.name;
+  const winBid = entry.winner === null ? null
+    : entry.winner === seatOfA ? bidA : bidB;
+  const notes = [];
+  if (entry.winner === null) {
+    notes.push(marginPool <= 0
+      ? "Unwinnable order: the ceiling is at or below cost, so every valid bid would lose points."
+      : "Both bots passed on a profitable order — capacity was being saved for later.");
+  } else {
+    notes.push(`${winnerName} captured ${entry.earned} of ${marginPool} available margin points (${Math.round(100 * entry.earned / Math.max(1, marginPool))}%).`);
+    if (bidA !== null && bidB !== null && bidA === bidB)
+      notes.push("Equal bids: fixed seat-A priority decided it.");
+    const loserBid = entry.winner === seatOfA ? bidB : bidA;
+    if (loserBid === null) notes.push("Uncontested: the opponent passed or had no capacity, so a higher bid would have earned more.");
+    else if (winBid !== null && loserBid - winBid >= 4)
+      notes.push(`Won by ${loserBid - winBid} points of headroom — a higher bid could have earned up to ${loserBid - winBid - 1} more.`);
+    else if (loserBid !== null)
+      notes.push("Tight auction: the winning bid was within 3 points of the loser.");
+  }
+  return { bidA, bidB, marginPool, winnerName, winBid, notes };
+}

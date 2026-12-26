@@ -1,9 +1,11 @@
 // BotArena UI: arena (live duel), replay, leaderboard, version
 // comparison and the developer page, all driven by engine.js.
 import {
-  BOTS, botById, runDuel, runLeaderboard, compareVersions,
-  exportDuelLog, importDuelLog,
+  BOTS, BOT_META, botById, runDuel, runLeaderboard, compareVersions,
+  exportDuelLog, importDuelLog, runTournament, analyzeOrder,
 } from "./engine.js";
+const meta = (bot) => BOT_META[bot.id] || { icon: "🤖", color: "#9fb0d8", style: "" };
+const avatar = (bot) => `<span class="avatar" style="border-color:${meta(bot).color};background:${meta(bot).color}22">${meta(bot).icon}</span>`;
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) =>
@@ -27,13 +29,24 @@ function seedHashBar(duel) {
 // so the card labels follow the bots, not the seats.
 function orderCards(duel, entry) {
   const seatOfA = entry.playing === 1 ? "A" : "B";
-  const card = (bot, seat, bid, capacity, score, won) => `
+  const card = (bot, seat, bid, capacity, score, won) => {
+    const m = meta(bot);
+    const bidPct = bid === null ? 0 : Math.round(100 * bid / Math.max(1, entry.ceiling));
+    return `
     <div class="botcard${won ? " won" : ""}">
-      <div class="seat">Seat ${seat} · ${entry.playing === 1 ? "first" : "second"} playing</div>
-      <div class="name">${esc(bot.name)} ${esc(bot.version)}</div>
+      ${won ? '<div class="crown">👑</div>' : ""}
+      <div class="head">${avatar(bot)}<div>
+        <div class="seat">Seat ${seat} · ${entry.playing === 1 ? "first" : "second"} playing</div>
+        <div class="name" style="color:${m.color}">${esc(bot.name)} ${esc(bot.version)}</div>
+        <div class="style">${esc(m.style)}</div></div></div>
       <div class="bid${bid === null ? " pass" : ""}">${bid === null ? "PASS" : bid}</div>
-      <div class="stats">capacity left <b>${capacity}</b> · score <b>${score}</b></div>
+      <div class="barlabel"><span>bid vs ceiling ${entry.ceiling}</span><span>${bid === null ? "—" : bidPct + "%"}</span></div>
+      <div class="bar"><i style="width:${bidPct}%;background:${m.color}"></i></div>
+      <div class="barlabel"><span>capacity</span><span>${capacity} / 24</span></div>
+      <div class="bar"><i style="width:${Math.round(100 * capacity / 24)}%;background:var(--accent2)"></i></div>
+      <div class="stats">score <b>${score}</b></div>
     </div>`;
+  };
   const aWon = entry.winner === seatOfA;
   const bWon = entry.winner !== null && !aWon;
   const capA = seatOfA === "A" ? entry.capacityA : entry.capacityB;
@@ -75,6 +88,27 @@ function logTable(duel, current) {
     <th>Winner</th><th>Earned</th><th>Score</th></tr>${rows}</table></div>`;
 }
 
+// Score momentum: cumulative score of both bots across all 60 orders.
+function momentumChart(duel, pos) {
+  const W = 1100, H = 150, pad = 30;
+  const pts = (pick) => duel.log.map((e, i) => {
+    const seatOfA = e.playing === 1 ? "A" : "B";
+    const v = pick === "A" ? (seatOfA === "A" ? e.scoreA : e.scoreB)
+      : (seatOfA === "A" ? e.scoreB : e.scoreA);
+    return [pad + (W - 2 * pad) * i / (duel.log.length - 1), v];
+  });
+  const max = Math.max(duel.totalA, duel.totalB, 1);
+  const line = (pick, color) => `<polyline fill="none" stroke="${color}" stroke-width="3"
+    points="${pts(pick).map(([x, v]) => `${x},${H - pad - (H - 2 * pad) * v / max}`).join(" ")}"/>`;
+  const cx = pad + (W - 2 * pad) * pos / (duel.log.length - 1);
+  return `<div class="momentum"><div class="barlabel"><span>📈 Score momentum</span>
+    <span style="color:${meta(duel.botA).color}">${esc(duel.botA.name)} ${duel.totalA}</span>
+    <span style="color:${meta(duel.botB).color}">${esc(duel.botB.name)} ${duel.totalB}</span></div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">
+    <line x1="${cx}" y1="8" x2="${cx}" y2="${H - 8}" stroke="#ffb340" stroke-dasharray="5 5"/>
+    ${line("A", meta(duel.botA).color)}${line("B", meta(duel.botB).color)}</svg></div>`;
+}
+
 // Shared step-through player for the arena and replay screens.
 function mountPlayer(root, duel, startAt, heading) {
   let pos = Math.min(startAt, duel.log.length - 1);
@@ -93,6 +127,8 @@ function mountPlayer(root, duel, startAt, heading) {
       <span class="pos"></span>
     </div>
     <div class="verdict"></div>
+    <div class="analysis-slot"></div>
+    <div class="momentum-slot"></div>
     <div class="log"></div>`;
   const stage = $(".stage", root);
   const slider = $("input[type=range]", root);
@@ -112,6 +148,13 @@ function mountPlayer(root, duel, startAt, heading) {
         ? `Draw, ${duel.totalA} : ${duel.totalB}.`
         : `${duel.winner === "A" ? duel.botA.name : duel.botB.name} wins the duel ${duel.totalA} : ${duel.totalB}.`
       : "";
+    const an = analyzeOrder(duel, entry);
+    $(".analysis-slot", root).innerHTML = `<div class="analysis">
+      <h3>🔍 Order ${entry.playing}.${entry.index} deep-dive</h3>
+      <p>Margin pool <b>${an.marginPool}</b> points (ceiling ${entry.ceiling} − cost ${entry.cost}) ·
+      ${esc(duel.botA.name)} bid <b>${an.bidA ?? "pass"}</b> · ${esc(duel.botB.name)} bid <b>${an.bidB ?? "pass"}</b></p>
+      ${an.notes.map((n) => `<p>${esc(n)}</p>`).join("")}</div>`;
+    $(".momentum-slot", root).innerHTML = momentumChart(duel, pos);
     log.innerHTML = logTable(duel, pos);
     const cur = $(".current", log);
     if (cur) log.scrollTop = cur.offsetTop - log.clientHeight / 2;
@@ -210,6 +253,15 @@ function mountLeaderboard(root, preset = {}) {
         <td>${r.played}</td><td>${r.wins}</td><td>${r.draws}</td><td>${r.losses}</td>
         <td><b>${r.points}</b></td><td>${r.avgScore.toFixed(1)}</td></tr>`).join("")}
     </table>
+    <h3>🏆 Knockout tournament — seed cup-1</h3>
+    ${(() => { const t = runTournament(BOTS, "cup-1"); return `
+      <div class="bracket">${t.rounds.map((r) => `<div><h3>${r.name}</h3>
+        ${r.matches.map(({ duel: d, winner }) => `<div class="match">
+          <div class="${winner.id === d.botA.id ? "win" : ""}">${meta(d.botA).icon} ${esc(d.botA.name)} ${esc(d.botA.version)} — ${d.totalA}</div>
+          <div class="${winner.id === d.botB.id ? "win" : ""}">${meta(d.botB).icon} ${esc(d.botB.name)} ${esc(d.botB.version)} — ${d.totalB}</div>
+          <div class="style">seed ${esc(d.seed)} · #${d.hash}</div></div>`).join("")}
+      </div>`).join("")}</div>
+      <div class="champ">🏆 Champion: ${meta(t.champion).icon} ${esc(t.champion.name)} ${esc(t.champion.version)}</div>`; })()}
     <h3>All matches</h3>
     <table>
       <tr><th>Match</th><th>Seed</th><th>Score</th><th>Winner</th><th>Log hash</th></tr>
@@ -338,7 +390,9 @@ function showScreen(name) {
     s.classList.toggle("active", s.id === `screen-${name}`));
 }
 
-mountArena($("#screen-arena"), { at: 17 });
+$("#roster").innerHTML = BOTS.map((b) =>
+  `<span class="chip">${avatar(b)}<b>${esc(b.name)} ${esc(b.version)}</b><span style="color:var(--muted)">${esc(meta(b).style)}</span></span>`).join("");
+mountArena($("#screen-arena"), { at: 17, a: "taktik2", b: "oracle" });
 mountReplay($("#screen-replay"), { at: 41 });
 mountLeaderboard($("#screen-leaderboard"));
 mountCompare($("#screen-compare"));
